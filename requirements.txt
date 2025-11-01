@@ -1,5 +1,5 @@
-torchvision==0.15.2
-torch==2.0.1
+torch
+torchvision
 ultralytics==8.0.192
 flask==2.3.3
 matplotlib==3.8.4

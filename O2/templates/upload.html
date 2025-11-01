@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upload Image</title>
+    <link rel="stylesheet" href="/static/upload.css">
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+</head>
+<body>
+
+    <div class="container">
+        <div class="d-flex flex-column justify-content-center w-100 h-100">
+            <div class="d-flex flex-column justify-content-center align-items-center">
+                
+                <form id="uploadForm" method="post" enctype="multipart/form-data">
+                    <div class="panel">
+                        <div class="button_outer">
+                            <div class="btn_upload">
+                                <input type="file" id="upload_file" name="upload_file">
+                                Upload Image
+                            </div>
+                            <div class="processing_bar"></div>
+                            <div class="success_box"></div>
+                        </div>
+                    </div>
+                </form>
+
+                <div class="error_msg"></div>
+                <div class="uploaded_file_view" id="uploaded_view">
+                    <span class="file_remove">X</span>
+                </div>
+                
+                <div id="btns" class="btns"></div>
+
+                <div class="feedback_msg"></div> </div>
+        </div>
+    </div>
+
+    <div id="progress" class="progress">
+        <div class="box">
+        </div>
+    </div>  
+
+    <section class="product section container" id="products">
+        
+        <p style="font-size: 1.8rem;" class="product__description">
+            </p>
+
+        <div class="product__container grid">
+            <article class="product__card">
+                <div class="product__circle"></div>
+                <img id="result-1" src="" alt="Comparison Plot" class="product__img">
+                <h3 class="product__title">Comparison Plot</h3>
+            </article>
+
+            <article class="product__card">
+                <div class="product__circle"></div>
+                <img id="result-2" src="" alt="Buildings Total Area" class="product__img">
+                <h3 class="product__title">Buildings Total Area</h3>
+            </article>
+
+            <article class="product__card">
+                <div class="product__circle"></div>
+                <img id="result-3" src="" alt="Extra Spaces Available" class="product__img">
+                <h3 class="product__title">Extra Spaces Available</h3>
+            </article>
+            
+            <article class="product__card">
+                <div class="product__circle"></div>
+                <img id="result-4" src="" alt="Total Tree Area" class="product__img">
+                <h3 class="product__title">Total Tree Area</h3>
+            </article>
+        </div>
+    </section>
+
+<script>
+$(document).ready(function() {
+    var btnUpload = $("#upload_file");
+    var btnOuter = $(".button_outer");
+
+    // Hide sections on page load
+    $('.progress').hide();
+    $('#products').hide();
+
+    // --- 1. File Selection ---
+    btnUpload.on("change", function(e) {
+        var ext = btnUpload.val().split('.').pop().toLowerCase();
+        if ($.inArray(ext, ['gif', 'png', 'jpg', 'jpeg']) == -1) {
+            $(".error_msg").text("Not an Image...");
+            return; // Stop if not an image
+        }
+        
+        $(".error_msg").text("");
+        btnOuter.addClass("file_uploading");
+
+        // Show preview and Send button
+        setTimeout(function() {
+            btnOuter.addClass("file_uploaded");
+            if ($("#btns .send_button").length === 0) {
+                $("#btns").append('<button class="send_button">Send</button>');
+                // Attach the listener *once* after creating the button
+                attachSendButtonListener();
+            }
+        }, 1000); // Shortened delay
+
+        var uploadedFile = URL.createObjectURL(e.target.files[0]);
+        $("#uploaded_view").append('<img src="' + uploadedFile + '" />').addClass("show");
+    });
+
+    // --- 2. Send Button Click ---
+    function attachSendButtonListener() {
+        // Use .one() to prevent multiple bindings, or .off().on()
+        $(document).off("click", ".send_button").on("click", ".send_button", function() {
+            
+            // --- FIXED: Removed the stray '$' character that was here ---
+
+            var uploadedFile = $('#upload_file')[0].files[0];
+            if (!uploadedFile) {
+                $(".error_msg").text("Please select a file first.");
+                return;
+            }
+
+            // Show loading bar
+            $('.progress').show();
+            $(".error_msg").text(""); // Clear old errors
+
+            var formData = new FormData();
+            formData.append('upload_file', uploadedFile);
+
+            fetch('/upload', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => {
+                if (response.ok) {
+                    return response.json(); // Good, server processed it
+                } else {
+                    // Server returned an error (like 500)
+                    throw new Error('Server processing failed.');
+                }
+            })
+            .then(data => {
+                if (data.error) {
+                    // Server sent a JSON error (like "No file uploaded")
+                    throw new Error(data.error);
+                }
+
+                console.log('Server response:', data);
+                
+                // --- 3. This is the new, correct image loading logic ---
+                
+                // Update suggestion text
+                document.querySelector('.product__description').textContent = data.sugestion;
+
+                // Create a timestamp to bust the browser cache
+                var timestamp = new Date().getTime();
+
+                // Set the src for all result images, forcing them to reload
+                $('#result-1').attr('src', "{{ url_for('uploaded_file', filename='compare.jpg') }}?" + timestamp);
+                $('#result-2').attr('src', "{{ url_for('uploaded_file', filename='gis_0.jpg') }}?" + timestamp);
+                $('#result-3').attr('src', "{{ url_for('uploaded_file', filename='gis_1.jpg') }}?" + timestamp);
+                $('#result-4').attr('src', "{{ url_for('uploaded_file', filename='gis_2.jpg') }}?" + timestamp);
+                
+                // Now show the results section
+                $('#products').show();
+                $('.progress').hide(); // Hide loading bar
+                
+                $(".success_msg").text("File processed successfully!");
+                closePreview(); // Hide the upload preview
+            })
+            .catch(error => {
+                // This catches fetch errors OR errors thrown above
+                console.error('Error:', error);
+                $(".error_msg").text("Error: " + error.message);
+                $('.progress').hide(); // Hide loading bar on error
+            });
+        });
+    }
+
+    // --- 4. Close Preview ---
+    $(".file_remove").on("click", function() {
+        closePreview();
+    });
+
+    function closePreview() {
+        $("#uploaded_view").removeClass("show").find("img").remove();
+        btnOuter.removeClass("file_uploading file_uploaded");
+        $("#btns .send_button").remove(); // Remove the send button
+        $('#upload_file').val(''); // Clear the file input
+    }
+});
+</script>
+
+</body>
+</html>
